@@ -1,13 +1,13 @@
-﻿from unittest.mock import MagicMock
+from unittest.mock import MagicMock
 from src.workflow.orchestrator import SlideMasterWorkflow
 from src.models.presentation_spec import PresentationSpec, SlideSpec, CardSpec
 
 def test_workflow_orchestration():
     mock_spec = PresentationSpec(
         title="Modernização de Dados no GCP",
-        subtitle="Soluções Corporativas Geoambiente & Google Cloud",
+        subtitle="Soluções Corporativas Enterprise",
         client="Cliente Teste",
-        author="Equipe Geoambiente",
+        author="Equipe Especialista",
         slides=[
             SlideSpec(
                 section_title="VISÃO GERAL",

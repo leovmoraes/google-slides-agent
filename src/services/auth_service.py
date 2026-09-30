@@ -37,7 +37,7 @@ def get_google_credentials(user_token: Optional[str] = None, force_service_accou
     """
     Obtém credenciais válidas:
     1. Token de acesso OAuth do Usuário Final (se não force_service_account)
-    2. token.json / credentials.json (OAuth interno da Geoambiente)
+    2. token.json / credentials.json (OAuth local de desenvolvimento corporativo)
     3. Service Account Key File (GOOGLE_APPLICATION_CREDENTIALS)
     4. Application Default Credentials (ADC)
     """

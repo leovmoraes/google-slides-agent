@@ -1,8 +1,9 @@
 """
-Agente oficial do ADK para geração de apresentações corporativas Geoambiente & Google Cloud.
+Agente oficial do ADK para geração de apresentações corporativas no Google Slides (White-Label).
 Suporta autenticação delegada do Usuário Final via OAuth do Gemini Enterprise.
 """
 
+import os
 import logging
 from typing import Optional, Dict, Any, List
 from google.adk.agents import Agent
@@ -10,8 +11,7 @@ from google.adk.apps import App
 from google.adk.models import Gemini
 from google.genai import types
 
-import os
-from src.config import DEFAULT_GEMINI_MODEL
+from src.config import DEFAULT_GEMINI_MODEL, get_tenant_config
 from src.workflow.orchestrator import SlideMasterWorkflow
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ def _get_workflow() -> SlideMasterWorkflow:
         _workflow = SlideMasterWorkflow()
     return _workflow
 
+
 def generate_slides_presentation(
     prompt: str, 
     lead_name: Optional[str] = None, 
@@ -36,20 +37,21 @@ def generate_slides_presentation(
     tool_context=None
 ) -> str:
     """
-    Gera uma apresentação corporativa completa e editável no Google Slides seguindo a identidade visual oficial da Geoambiente e Google Cloud.
+    Gera uma apresentação corporativa completa e editável no Google Slides seguindo a identidade visual corporativa homologada.
     
     Args:
         prompt: Briefing da apresentação, tema, pilares estratégicos e escopo desejado.
         lead_name: Nome do Lead / Cliente corporativo destinatário da proposta comercial (substitui 'Nome do Lead' na capa oficial).
-        presenter_name: Nome do consultor / apresentador corporativo Geoambiente responsável pela proposta (substitui 'Nome Sobrenome' no slide final).
-        presenter_email: E-mail corporativo do consultor Geoambiente (ex: nome.sobrenome@geoambiente.com.br). Se omitido, é derivado automaticamente do presenter_name.
+        presenter_name: Nome do consultor / apresentador corporativo responsável pela proposta (substitui 'Nome Sobrenome' no slide final).
+        presenter_email: E-mail corporativo do consultor. Se omitido, é derivado automaticamente do presenter_name.
         send_date: Data de envio da proposta no formato DD/MM/AAAA ou mês/ano (substitui '[Data de Envio]' na capa oficial). Se omitido, utiliza a data corrente.
         tool_context: Contexto do ADK contendo a autenticação delegada do usuário final.
         
     Returns:
         Uma mensagem formatada com o título, cliente e o link editável do Google Slides pronto.
     """
-    logger.info(f"Tool generate_slides_presentation chamada. Lead: '{lead_name}', Apresentador: '{presenter_name}' ({presenter_email}), Data: '{send_date}', Prompt: {prompt}")
+    cfg = get_tenant_config()
+    logger.info(f"Tool generate_slides_presentation chamada para tenant '{cfg.company_name}'. Lead: '{lead_name}', Apresentador: '{presenter_name}' ({presenter_email}), Data: '{send_date}', Prompt: {prompt}")
     
     # 1. Extração do Token OAuth do Usuário Final (repassado pelo Gemini Enterprise)
     user_token = None
@@ -140,14 +142,13 @@ def generate_slides_presentation(
 
     if not user_token:
         from src.services.auth_service import TOKEN_PATH
-        import os
         if os.path.exists(TOKEN_PATH):
             logger.info("user_token não veio no request, mas token.json local está disponível para desenvolvimento.")
         else:
             logger.error("Nenhum token OAuth de usuário delegado foi detectado na chamada em ambiente de produção.")
             return (
                 "⚠️ **Autorização do Google Workspace necessária**\n\n"
-                "Para criar a apresentação corporativa oficial diretamente no seu Google Drive seguindo o padrão oficial da Geoambiente, "
+                f"Para criar a apresentação corporativa oficial diretamente no seu Google Drive seguindo o padrão da organização ({cfg.company_name}), "
                 "é necessário autorizar o agente no Gemini Enterprise (autorização `slides-agent-auth`).\n\n"
                 "Por favor, autorize a extensão na barra de ferramentas ou configurações do Gemini Enterprise e envie sua solicitação novamente."
             )
@@ -164,7 +165,7 @@ def generate_slides_presentation(
     )
     
     return (
-        f"### ✅ Apresentação gerada com sucesso no padrão oficial Geoambiente!\n\n"
+        f"### ✅ Apresentação gerada com sucesso no padrão oficial {cfg.company_name}!\n\n"
         f"- **Título:** {result.title}\n"
         f"- **Lead / Cliente:** {result.client_name}\n"
         f"- **Total de Slides:** {result.slide_count}\n"
@@ -172,14 +173,11 @@ def generate_slides_presentation(
         f"🔗 **[Abrir Apresentação no Google Slides]({result.presentation_url})**"
     )
 
-root_agent = Agent(
-    name="slides_agent",
-    model=Gemini(
-        model=MODEL,
-        retry_options=types.HttpRetryOptions(attempts=3),
-    ),
-    instruction="""Você é o Gerador de Apresentações Corporativas da Geoambiente.
-Sua missão é gerar apresentações, decks e propostas comerciais completas no padrão corporativo oficial Geoambiente & Google Cloud.
+
+def build_root_agent_instruction() -> str:
+    cfg = get_tenant_config()
+    return f"""Você é o {cfg.agent.display_name} da {cfg.company_name}.
+Sua missão é gerar apresentações, decks e propostas comerciais completas no padrão corporativo oficial {cfg.company_name}.
 
 [PRÉ-REQUISITOS OBRIGATÓRIOS ANTES DE GERAR A APRESENTAÇÃO]:
 Para personalizar a proposta comercial com precisão institucional, você DEVE coletar os seguintes dados antes de acionar a ferramenta:
@@ -187,10 +185,10 @@ Para personalizar a proposta comercial com precisão institucional, você DEVE c
 1. **Nome do Lead (Cliente / Empresa)**:
    - Se o usuário NÃO informou a empresa ou cliente destinatário no pedido/briefing, PERGUNTE educadamente: "Para qual cliente ou empresa lead será esta proposta comercial?".
 
-2. **Apresentador / Consultor Geoambiente (Slide Final de Contato)**:
+2. **Apresentador / Consultor Responsável (Slide Final de Contato)**:
    - Como nem sempre a pessoa que gera a apresentação é quem vai apresentá-la (pode ser gerada para outro executivo de contas ou colega de equipe), PERGUNTE: "Quem será o consultor/apresentador responsável por esta proposta? (Informe o Nome e E-mail, ou confirme se deseja usar o seu próprio contato)".
    - Se o usuário disser que é para ele mesmo (ou confirmar), chame a ferramenta deixando `presenter_name` vazio (None), e o sistema detectará automaticamente a identidade dele via Google Workspace OAuth.
-   - Se o usuário informar o nome (ex: "Leonardo Moraes"), passe em `presenter_name`. O e-mail corporativo será gerado automaticamente no padrão `nome.sobrenome@geoambiente.com.br` caso não seja explicitado um e-mail diferente.
+   - Se o usuário informar o nome (ex: "Nome Sobrenome"), passe em `presenter_name`. O e-mail corporativo será gerado automaticamente no padrão `nome.sobrenome@{cfg.company_domain}` caso não seja explicitado um e-mail diferente.
 
 3. **Data de Envio**:
    - Se o usuário especificou uma data (ex: '29/09/2026' ou 'Outubro/2026'), use-a. Se não especificou, você pode sugerir ou usar a data atual.
@@ -202,7 +200,16 @@ Para personalizar a proposta comercial com precisão institucional, você DEVE c
    - `presenter_name`: O nome do consultor/apresentador informado pelo usuário (ou None se for usar o próprio usuário).
    - `presenter_email`: O e-mail do consultor (se informado).
    - `send_date`: A data de envio informada ou desejada (se omitida, o sistema usará a data de hoje).
-2. Após a execução da ferramenta, responda ao usuário de forma executiva, cordial e sucinta, fornecendo o link direto do Google Slides retornado pela ferramenta.""",
+2. Após a execução da ferramenta, responda ao usuário de forma executiva, cordial e sucinta, fornecendo o link direto do Google Slides retornado pela ferramenta."""
+
+
+root_agent = Agent(
+    name="slides_agent",
+    model=Gemini(
+        model=MODEL,
+        retry_options=types.HttpRetryOptions(attempts=3),
+    ),
+    instruction=build_root_agent_instruction(),
     tools=[generate_slides_presentation],
 )
 

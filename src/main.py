@@ -1,10 +1,11 @@
 """
-Geoambiente & Google Cloud - Slide Master Generator
-Entrypoint Principal do Workflow Multi-Agente ADK
+Enterprise Slide Generator - Multi-Agent ADK Workflow
+Entrypoint Principal do Workflow Multi-Agente ADK (White-Label)
 """
 
 import sys
 import logging
+from src.config import get_tenant_config
 from src.workflow.orchestrator import SlideMasterWorkflow
 
 logging.basicConfig(
@@ -13,12 +14,14 @@ logging.basicConfig(
 )
 
 def main():
+    cfg = get_tenant_config()
+
     if len(sys.argv) > 1:
         prompt = " ".join(sys.argv[1:])
     else:
         print("\n=======================================================")
-        print("  Geoambiente & Google Cloud - Slide Master Generator  ")
-        print("  Workflow Multi-Agente ADK                           ")
+        print(f"  {cfg.company_name} - Slide Master Generator  ")
+        print("  Workflow Multi-Agente ADK (White-Label)              ")
         print("=======================================================\n")
         prompt = input("Digite o briefing da apresentação: ").strip()
 

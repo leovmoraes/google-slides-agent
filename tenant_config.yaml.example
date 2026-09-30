@@ -1,0 +1,59 @@
+# ==============================================================================
+# Enterprise Slide Generator - Tenant Configuration Manifest
+# ==============================================================================
+# Preencha este arquivo para personalizar o produto para o cliente ou organização.
+# Renomeie para tenant_config.yaml ou use variáveis de ambiente equivalentes.
+
+tenant:
+  company_name: "Acme Corporation"
+  company_slug: "acme"
+  company_domain: "acme.com"
+  tagline: "Inovação & Excelência Corporativa"
+
+agent:
+  display_name: "Gerador de Apresentações Corporativas"
+  description: "Criação automatizada de propostas e apresentações corporativas no Google Slides via IA."
+  icon_path: "logo.png"
+  default_presenter_name: "Equipe Especialista"
+  default_contact_email: "contato@acme.com"
+
+design_system:
+  primary_color: "#1A73E8"       # Cor primária corporativa (cabeçalhos, títulos principais)
+  secondary_color: "#F58120"     # Cor secundária (tags de cartões, destaques e pilares)
+  accent_color: "#34A853"        # Cor de ênfase complementar
+  text_primary: "#202124"        # Cor de texto principal (título e corpo escuro)
+  text_secondary: "#5F6368"      # Cor de texto secundário / legendas
+  card_bg: "#FFFFFF"             # Fundo dos blocos/cards de conteúdo
+  slide_bg: "#F5F7FA"            # Fundo suave dos slides
+  card_border: "#E8EAED"         # Borda dos blocos/cards de conteúdo
+  font_title: "Poppins"          # Família tipográfica dos títulos
+  font_body: "Inter"             # Família tipográfica dos textos e tópicos
+
+template:
+  default_matrix_id: "19F33ff11h0p2NF6GEcYAPj3se0eGzWKwzir3szAZpiI" # ID da Apresentação Matriz no Drive
+  dynamic_content_start_index: 5 # A partir de qual slide os cartões de conteúdo são inseridos
+  
+  # Textos na matriz que serão substituídos automaticamente:
+  name_placeholders:
+    - "Nome Sobrenome"
+    - "[Nome do Apresentador]"
+    - "Consultor Responsável"
+    - "{{NOME}}"
+  email_placeholders:
+    - "email@empresa.com"
+    - "contato@empresa.com"
+    - "[E-mail]"
+    - "{{EMAIL}}"
+  lead_placeholders:
+    - "Nome do Lead"
+    - "[Nome do Lead]"
+    - "{{CLIENTE}}"
+    - "{{LEAD}}"
+  date_placeholders:
+    - "[Data de Envio]"
+    - "Data de Envio"
+    - "{{DATA}}"
+
+llm:
+  model_name: "gemini-3.7-flash"
+  temperature: 0.2

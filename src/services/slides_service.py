@@ -1,5 +1,5 @@
 """
-Serviço de Operações no Google Slides (Batch Updates Determinísticos)
+Serviço de Operações no Google Slides (Batch Updates Determinísticos White-Label)
 """
 
 import logging
@@ -7,18 +7,20 @@ from typing import List, Dict, Any, Optional
 from src.models.presentation_spec import PresentationSpec, SlideSpec, CardSpec
 from src.services.auth_service import get_slides_service
 from src.config import (
-    COLOR_PRIMARY_ORANGE,
-    COLOR_PRIMARY_BLUE,
+    COLOR_PRIMARY_BRAND,
+    COLOR_PRIMARY_ACCENT,
     COLOR_BG_CARD,
     COLOR_BORDER_CARD,
     COLOR_TEXT_DARK,
     COLOR_TEXT_MUTED,
     FONT_TITLE,
     FONT_BODY,
-    EMU_PER_PT
+    EMU_PER_PT,
+    get_tenant_config
 )
 
 logger = logging.getLogger(__name__)
+
 
 class SlidesService:
     def __init__(self, slides_client=None, user_token: Optional[str] = None):
@@ -29,7 +31,8 @@ class SlidesService:
         Executa as alterações estruturadas na apresentação clonada via batchUpdate.
         Suporta tanto templates existentes quanto apresentações criadas do zero.
         """
-        logger.info(f"Aplicando especificação de slides na apresentação {presentation_id}...")
+        cfg = get_tenant_config()
+        logger.info(f"Aplicando especificação de slides na apresentação {presentation_id} para tenant '{cfg.company_name}'...")
 
         try:
             presentation = self.client.presentations().get(
@@ -61,8 +64,10 @@ class SlidesService:
                 welcome_slide_id = slides[1]["objectId"]
                 requests.extend(self._build_welcome_requests(welcome_slide_id, spec))
 
-            # Inserir conteúdo dinâmico a partir do slide 6 (índice 5), preservando os slides institucionais 2, 3, 4 e 5 na sequência
-            start_index = 5 if num_slides >= 6 else min(2, num_slides)
+            # Inserir conteúdo dinâmico a partir do índice configurado
+            target_start = cfg.template.dynamic_content_start_index
+            start_index = target_start if num_slides > target_start else min(2, num_slides)
+
             for idx, slide_spec in enumerate(spec.slides):
                 insert_index = start_index + idx
                 slide_id = f"content_slide_{idx+1}"
@@ -115,76 +120,66 @@ class SlidesService:
 
     def _build_cover_requests(self, slide_id: str, spec: PresentationSpec) -> List[Dict[str, Any]]:
         from datetime import datetime
+        cfg = get_tenant_config()
         lead_name = getattr(spec, "lead_name", None) or getattr(spec, "client_name", None) or getattr(spec, "client", "") or "Cliente Corporativo"
         send_date = getattr(spec, "send_date", None) or getattr(spec, "date", None) or datetime.now().strftime("%d/%m/%Y")
         
-        return [
-            # 1. Substituições oficiais da Matriz Homologada Geoambiente (Slide 0)
-            {
+        requests = []
+        for lead_ph in cfg.template.lead_placeholders:
+            requests.append({
                 "replaceAllText": {
-                    "containsText": {"text": "Nome do Lead", "matchCase": False},
+                    "containsText": {"text": lead_ph, "matchCase": False},
                     "replaceText": lead_name,
                     "pageObjectIds": [slide_id]
                 }
-            },
-            {
+            })
+
+        for date_ph in cfg.template.date_placeholders:
+            requests.append({
                 "replaceAllText": {
-                    "containsText": {"text": "[Data de Envio]", "matchCase": False},
+                    "containsText": {"text": date_ph, "matchCase": False},
                     "replaceText": send_date,
                     "pageObjectIds": [slide_id]
                 }
-            },
-            {
+            })
+
+        for ph, val in [("{{TITULO}}", spec.title), ("{{SUBTITULO}}", spec.subtitle)]:
+            requests.append({
                 "replaceAllText": {
-                    "containsText": {"text": "Data de Envio", "matchCase": False},
-                    "replaceText": send_date,
+                    "containsText": {"text": ph, "matchCase": False},
+                    "replaceText": val,
                     "pageObjectIds": [slide_id]
                 }
-            },
-            # 2. Fallbacks para tags legadas
-            {
-                "replaceAllText": {
-                    "containsText": {"text": "{{CLIENTE}}", "matchCase": False},
-                    "replaceText": lead_name,
-                    "pageObjectIds": [slide_id]
-                }
-            },
-            {
-                "replaceAllText": {
-                    "containsText": {"text": "{{TITULO}}", "matchCase": False},
-                    "replaceText": spec.title,
-                    "pageObjectIds": [slide_id]
-                }
-            },
-            {
-                "replaceAllText": {
-                    "containsText": {"text": "{{SUBTITULO}}", "matchCase": False},
-                    "replaceText": spec.subtitle,
-                    "pageObjectIds": [slide_id]
-                }
-            }
-        ]
+            })
+
+        return requests
 
     def _build_closing_requests(self, slide_id: str, spec: PresentationSpec) -> List[Dict[str, Any]]:
         """Substitui o Nome e E-mail do consultor no último slide da matriz."""
-        presenter_name = getattr(spec, "resolved_presenter_name", None) or getattr(spec, "presenter_name", None) or "Equipe Geoambiente"
-        presenter_email = getattr(spec, "resolved_presenter_email", None) or getattr(spec, "presenter_email", None) or "contato@geoambiente.com.br"
-        return [
-            {
+        cfg = get_tenant_config()
+        presenter_name = getattr(spec, "resolved_presenter_name", None) or getattr(spec, "presenter_name", None) or cfg.default_presenter_name
+        presenter_email = getattr(spec, "resolved_presenter_email", None) or getattr(spec, "presenter_email", None) or cfg.default_contact_email
+
+        requests = []
+        for name_ph in cfg.template.name_placeholders:
+            requests.append({
                 "replaceAllText": {
-                    "containsText": {"text": "Nome Sobrenome", "matchCase": False},
+                    "containsText": {"text": name_ph, "matchCase": False},
                     "replaceText": presenter_name,
                     "pageObjectIds": [slide_id]
                 }
-            },
-            {
+            })
+
+        for email_ph in cfg.template.email_placeholders:
+            requests.append({
                 "replaceAllText": {
-                    "containsText": {"text": "email@geoambiente.com.br", "matchCase": False},
+                    "containsText": {"text": email_ph, "matchCase": False},
                     "replaceText": presenter_email,
                     "pageObjectIds": [slide_id]
                 }
-            }
-        ]
+            })
+
+        return requests
 
     def _build_welcome_requests(self, slide_id: str, spec: PresentationSpec) -> List[Dict[str, Any]]:
         welcome = spec.welcome_slide
@@ -200,11 +195,14 @@ class SlidesService:
         ]
 
     def _build_fresh_cover_requests(self, slide_id: str, insert_idx: int, spec: PresentationSpec) -> List[Dict[str, Any]]:
-        """Constrói uma Capa oficial elegante no padrão visual Geoambiente."""
+        """Constrói uma Capa oficial elegante no padrão visual corporativo."""
+        cfg = get_tenant_config()
         client_name = getattr(spec, "client_name", None) or getattr(spec, "client", "") or "Cliente Corporativo"
+        tag_text = f"{cfg.company_name.upper()} | PROPOSTA EXECUTIVA"
+
         requests = [
             {"createSlide": {"objectId": slide_id, "insertionIndex": insert_idx, "slideLayoutReference": {"predefinedLayout": "BLANK"}}},
-            # Barra Decorativa Laranja
+            # Barra Decorativa
             {
                 "createShape": {
                     "objectId": f"{slide_id}_bar",
@@ -220,7 +218,7 @@ class SlidesService:
                 "updateShapeProperties": {
                     "objectId": f"{slide_id}_bar",
                     "shapeProperties": {
-                        "shapeBackgroundFill": {"solidFill": {"color": {"rgbColor": COLOR_PRIMARY_ORANGE}}},
+                        "shapeBackgroundFill": {"solidFill": {"color": {"rgbColor": COLOR_PRIMARY_ACCENT}}},
                         "outline": {"propertyState": "NOT_RENDERED"}
                     },
                     "fields": "shapeBackgroundFill.solidFill.color,outline.propertyState"
@@ -238,8 +236,8 @@ class SlidesService:
                     }
                 }
             },
-            {"insertText": {"objectId": f"{slide_id}_tag", "text": "GEOAMBIENTE & GOOGLE CLOUD | PROPOSTA EXECUTIVA", "insertionIndex": 0}},
-            {"updateTextStyle": {"objectId": f"{slide_id}_tag", "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 12, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_ORANGE}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}},
+            {"insertText": {"objectId": f"{slide_id}_tag", "text": tag_text, "insertionIndex": 0}},
+            {"updateTextStyle": {"objectId": f"{slide_id}_tag", "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 12, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_ACCENT}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}},
             # Título Principal
             {
                 "createShape": {
@@ -253,7 +251,7 @@ class SlidesService:
                 }
             },
             {"insertText": {"objectId": f"{slide_id}_title", "text": spec.title, "insertionIndex": 0}},
-            {"updateTextStyle": {"objectId": f"{slide_id}_title", "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 28, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_BLUE}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}},
+            {"updateTextStyle": {"objectId": f"{slide_id}_title", "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 28, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_BRAND}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}},
             # Subtítulo e Cliente
             {
                 "createShape": {
@@ -273,6 +271,7 @@ class SlidesService:
 
     def _build_fresh_welcome_requests(self, slide_id: str, insert_idx: int, spec: PresentationSpec) -> List[Dict[str, Any]]:
         """Constrói o Slide de Boas-vindas e Objetivos Estratégicos."""
+        cfg = get_tenant_config()
         welcome = spec.welcome_slide
         obj_text = getattr(welcome, "objective", None) or getattr(welcome, "title", None) or "Modernização, eficiência e transformação digital corporativa."
         requests = [
@@ -290,7 +289,7 @@ class SlidesService:
                 }
             },
             {"insertText": {"objectId": f"{slide_id}_head", "text": "OBJETIVO ESTRATÉGICO\nVisão Geral e Contexto da Solução", "insertionIndex": 0}},
-            {"updateTextStyle": {"objectId": f"{slide_id}_head", "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 20, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_BLUE}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}},
+            {"updateTextStyle": {"objectId": f"{slide_id}_head", "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 20, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_BRAND}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}},
             # Caixa de Destaque
             {
                 "createShape": {
@@ -324,7 +323,7 @@ class SlidesService:
                     }
                 }
             },
-            {"insertText": {"objectId": f"{slide_id}_box_text", "text": f"🎯 Propósito da Proposta:\n\n{obj_text}\n\n• Parceria estratégica com governança e suporte especializado Geoambiente.\n• Implementação acelerada utilizando as melhores práticas do Google Cloud Platform.", "insertionIndex": 0}},
+            {"insertText": {"objectId": f"{slide_id}_box_text", "text": f"🎯 Propósito da Proposta:\n\n{obj_text}\n\n• Parceria estratégica com governança e suporte especializado {cfg.company_name}.\n• Implementação acelerada utilizando as melhores práticas do setor corporativo.", "insertionIndex": 0}},
             {"updateTextStyle": {"objectId": f"{slide_id}_box_text", "style": {"fontFamily": FONT_BODY, "fontSize": {"magnitude": 12, "unit": "PT"}, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_TEXT_DARK}}}, "fields": "fontFamily,fontSize,foregroundColor"}}
         ]
         return requests
@@ -355,7 +354,7 @@ class SlidesService:
                 }
             },
             {"insertText": {"objectId": category_box_id, "text": section_cat.upper(), "insertionIndex": 0}},
-            {"updateTextStyle": {"objectId": category_box_id, "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 12, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_ORANGE}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}}
+            {"updateTextStyle": {"objectId": category_box_id, "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 12, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_ACCENT}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}}
         ])
 
         title_box_id = f"{slide_id}_title"
@@ -372,7 +371,7 @@ class SlidesService:
                 }
             },
             {"insertText": {"objectId": title_box_id, "text": slide_spec.title, "insertionIndex": 0}},
-            {"updateTextStyle": {"objectId": title_box_id, "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 20, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_BLUE}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}}
+            {"updateTextStyle": {"objectId": title_box_id, "style": {"fontFamily": FONT_TITLE, "fontSize": {"magnitude": 20, "unit": "PT"}, "bold": True, "foregroundColor": {"opaqueColor": {"rgbColor": COLOR_PRIMARY_BRAND}}}, "fields": "fontFamily,fontSize,bold,foregroundColor"}}
         ])
 
         cards = slide_spec.cards

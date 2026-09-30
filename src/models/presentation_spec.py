@@ -1,5 +1,5 @@
 """
-Modelos Pydantic para Estruturação Estrita das Apresentações Geoambiente
+Modelos Pydantic para Estruturação Estrita das Apresentações Corporativas (White-Label)
 """
 
 from typing import List, Optional
@@ -10,17 +10,17 @@ class CardSpec(BaseModel):
     """Especificação de um Cartão Individual dentro do Slide"""
     tag: str = Field(
         default="01",
-        description="Identificador visual em Laranja Geoambiente (#F58120), ex: '01', 'PILAR', 'BENEFÍCIO'"
+        description="Identificador visual ou número do pilar (ex: '01', 'PILAR', 'BENEFÍCIO')"
     )
     title: str = Field(
         ...,
-        description="Título principal do cartão em Azul Google Cloud (#1A73E8)"
+        description="Título principal do cartão de conteúdo"
     )
     points: List[str] = Field(
         ...,
         min_length=1,
         max_length=5,
-        description="Lista de 2 a 4 tópicos explicativos"
+        description="Lista de 2 a 4 tópicos explicativos claros e concisos"
     )
     bullets: Optional[List[str]] = Field(
         default=None,
@@ -32,7 +32,7 @@ class SlideSpec(BaseModel):
     """Especificação de um Slide Estruturado em Cartões"""
     section_title: str = Field(
         default="VISÃO GERAL",
-        description="Categoria ou nome da seção em caixa alta no cabeçalho (#F58120)"
+        description="Categoria ou nome da seção em caixa alta no cabeçalho"
     )
     section_category: Optional[str] = Field(
         default=None,
@@ -40,7 +40,7 @@ class SlideSpec(BaseModel):
     )
     title: str = Field(
         ...,
-        description="Título principal do slide em Poppins (#202124)"
+        description="Título principal do slide"
     )
     cards: List[CardSpec] = Field(
         ...,
@@ -69,7 +69,7 @@ class PresentationSpec(BaseModel):
         description="Título principal da apresentação na Capa oficial"
     )
     subtitle: str = Field(
-        default="Soluções Corporativas Geoambiente & Google Cloud",
+        default="Soluções Corporativas Estratégicas",
         description="Subtítulo ou objetivo da apresentação"
     )
     client: Optional[str] = Field(
@@ -81,7 +81,7 @@ class PresentationSpec(BaseModel):
         description="Alias opcional para nome do cliente"
     )
     author: str = Field(
-        default="Equipe Especialista Geoambiente",
+        default="Equipe Especialista",
         description="Nome do autor ou departamento responsável"
     )
     date: Optional[str] = Field(
@@ -98,11 +98,11 @@ class PresentationSpec(BaseModel):
     )
     presenter_name: Optional[str] = Field(
         default=None,
-        description="Nome do consultor / apresentador corporativo Geoambiente"
+        description="Nome do consultor / apresentador corporativo"
     )
     presenter_email: Optional[str] = Field(
         default=None,
-        description="E-mail corporativo do consultor / apresentador Geoambiente"
+        description="E-mail corporativo do consultor / apresentador"
     )
     welcome_slide: Optional[SlideSpec] = Field(
         default=None,
@@ -125,24 +125,39 @@ class PresentationSpec(BaseModel):
 
     @property
     def resolved_presenter_name(self) -> str:
-        generic = {
-            "equipe comercial geoambiente", 
-            "equipe geoambiente", 
-            "geoambiente cloud solutions", 
-            "equipe especialista geoambiente",
-            "especialista geoambiente"
+        from src.config import get_tenant_config
+        cfg = get_tenant_config()
+        generic_terms = {
+            "equipe comercial",
+            "equipe especialista",
+            "especialista corporativo",
+            "consultor corporativo",
+            "equipe",
+            f"equipe {cfg.company_name.lower()}",
+            f"equipe comercial {cfg.company_name.lower()}",
+            f"equipe especialista {cfg.company_name.lower()}",
+            f"especialista {cfg.company_name.lower()}",
+            f"{cfg.company_name.lower()} cloud solutions",
+            f"{cfg.company_name.lower()} solutions",
         }
-        if self.presenter_name and self.presenter_name.strip().lower() not in generic:
+        if self.presenter_name and self.presenter_name.strip().lower() not in generic_terms:
             return self.presenter_name.strip()
-        return "Equipe Geoambiente"
+        return cfg.default_presenter_name
 
     @property
     def resolved_presenter_email(self) -> str:
-        generic = {"contato@geoambiente.com.br", "email@geoambiente.com.br"}
-        if self.presenter_email and self.presenter_email.strip().lower() not in generic:
+        from src.config import get_tenant_config
+        cfg = get_tenant_config()
+        generic_emails = {
+            cfg.default_contact_email.lower(),
+            f"contato@{cfg.company_domain.lower()}",
+            f"email@{cfg.company_domain.lower()}",
+            "contato@empresa.com",
+            "email@empresa.com"
+        }
+        if self.presenter_email and self.presenter_email.strip().lower() not in generic_emails:
             return self.presenter_email.strip().lower()
-        if self.presenter_name and self.resolved_presenter_name != "Equipe Geoambiente":
-            from src.services.drive_service import format_geoambiente_email
-            return format_geoambiente_email(self.resolved_presenter_name)
-        return "contato@geoambiente.com.br"
-
+        if self.presenter_name and self.resolved_presenter_name != cfg.default_presenter_name:
+            from src.services.drive_service import format_corporate_email
+            return format_corporate_email(self.resolved_presenter_name, domain=cfg.company_domain)
+        return cfg.default_contact_email

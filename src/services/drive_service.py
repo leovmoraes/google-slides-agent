@@ -1,13 +1,14 @@
 """
-Serviço de Operações no Google Drive
+Serviço de Operações no Google Drive (Clonagem, Permissões e Resolução de Usuário)
 """
 
 import logging
 from typing import Optional
-from src.config import TEMPLATE_PRESENTATION_ID
+from src.config import TEMPLATE_PRESENTATION_ID, get_tenant_config
 from src.services.auth_service import get_drive_service
 
 logger = logging.getLogger(__name__)
+
 
 class DriveService:
     def __init__(self, drive_client=None, user_token: Optional[str] = None):
@@ -21,17 +22,19 @@ class DriveService:
 
     def clone_matrix_template(self, title: str, folder_id: Optional[str] = "root") -> str:
         """
-        Clona a apresentação matriz oficial homologada da Geoambiente (TEMPLATE_PRESENTATION_ID)
+        Clona a apresentação matriz oficial homologada (TEMPLATE_PRESENTATION_ID)
         diretamente para o Google Drive do usuário final ("Meu Drive").
         """
-        logger.info(f"Clonando apresentação matriz oficial {TEMPLATE_PRESENTATION_ID} como '{title}'...")
+        cfg = get_tenant_config()
+        template_id = cfg.template.default_matrix_id or TEMPLATE_PRESENTATION_ID
+        logger.info(f"Clonando apresentação matriz oficial {template_id} como '{title}'...")
         body = {
             "name": title,
             "parents": [folder_id] if folder_id else ["root"]
         }
         try:
             copied_file = self.client.files().copy(
-                fileId=TEMPLATE_PRESENTATION_ID,
+                fileId=template_id,
                 body=body,
                 supportsAllDrives=True
             ).execute()
@@ -39,9 +42,9 @@ class DriveService:
             logger.info(f"Apresentação clonada da matriz oficial com sucesso! Novo ID: {new_id}")
             return new_id
         except Exception as e:
-            logger.error(f"Erro ao clonar a apresentação matriz oficial ({TEMPLATE_PRESENTATION_ID}): {e}", exc_info=True)
+            logger.error(f"Erro ao clonar a apresentação matriz oficial ({template_id}): {e}", exc_info=True)
             raise RuntimeError(
-                f"Erro ao clonar a apresentação matriz oficial Geoambiente ({TEMPLATE_PRESENTATION_ID}): {e}. "
+                f"Erro ao clonar a apresentação matriz oficial ({template_id}): {e}. "
                 f"Verifique se o usuário possui acesso de cópia e permissões ativas."
             )
 
@@ -71,6 +74,10 @@ class DriveService:
         Obtém o nome e e-mail do usuário autenticado no Workspace via Drive API.
         Formata o nome a partir do displayName ou do padrão 'nome.sobrenome@'.
         """
+        cfg = get_tenant_config()
+        fallback_name = cfg.default_presenter_name
+        fallback_email = cfg.default_contact_email
+
         try:
             about = self.client.about().get(fields="user").execute()
             user = about.get("user", {})
@@ -82,35 +89,38 @@ class DriveService:
                 display_name = " ".join(p.capitalize() for p in user_part.split("."))
 
             if display_name and not email:
-                email = format_geoambiente_email(display_name)
+                email = format_corporate_email(display_name, domain=cfg.company_domain)
 
             logger.info(f"Identidade do usuário final detectada: {display_name} <{email}>")
             return {
-                "name": display_name or "Equipe Geoambiente",
-                "email": email or "contato@geoambiente.com.br"
+                "name": display_name or fallback_name,
+                "email": email or fallback_email
             }
         except Exception as e:
             logger.warning(f"Aviso ao consultar dados do usuário no Drive API: {e}")
             return {
-                "name": "Equipe Geoambiente",
-                "email": "contato@geoambiente.com.br"
+                "name": fallback_name,
+                "email": fallback_email
             }
 
 
-def format_geoambiente_email(name: str) -> str:
+def format_corporate_email(name: str, domain: Optional[str] = None) -> str:
     """
-    Formata o e-mail corporativo Geoambiente no padrão nome.sobrenome@geoambiente.com.br.
-    Remove acentos, caracteres especiais e palavras de ligação (de, da, do, das, dos, e).
+    Formata o e-mail corporativo no padrão nome.sobrenome@dominio.
+    Remove acentos, caracteres especiais e palavras de ligação (de, da, do, das, dos, e, etc.).
     Exemplos:
-        "Leonardo Moraes" -> "leonardo.moraes@geoambiente.com.br"
-        "Leonardo Vieira de Moraes" -> "leonardo.moraes@geoambiente.com.br"
-        "João da Silva" -> "joao.silva@geoambiente.com.br"
+        "Leonardo Moraes", "acme.com" -> "leonardo.moraes@acme.com"
+        "Leonardo Vieira de Moraes", "acme.com" -> "leonardo.moraes@acme.com"
     """
     import unicodedata
     import re
 
+    cfg = get_tenant_config()
+    target_domain = domain or cfg.company_domain
+    fallback_email = f"contato@{target_domain}"
+
     if not name:
-        return "contato@geoambiente.com.br"
+        return fallback_email
 
     if "@" in name:
         return name.strip().lower()
@@ -120,8 +130,9 @@ def format_geoambiente_email(name: str) -> str:
     parts = [p for p in clean.split() if p not in {"de", "da", "do", "das", "dos", "e", "di"}]
 
     if len(parts) >= 2:
-        return f"{parts[0]}.{parts[-1]}@geoambiente.com.br"
+        return f"{parts[0]}.{parts[-1]}@{target_domain}"
     elif len(parts) == 1:
-        return f"{parts[0]}@geoambiente.com.br"
-    return "contato@geoambiente.com.br"
+        return f"{parts[0]}@{target_domain}"
+    return fallback_email
+
 

@@ -1,9 +1,9 @@
 [project]
-name = "slides-agent"
+name = "google-slides-agent"
 version = "0.1.0"
-description = "Gerador de Apresentações Corporativas Geoambiente no Google Slides"
+description = "Enterprise Slide Generator no Google Slides via Vertex AI Agent Runtime & Google ADK (White-Label)"
 authors = [
-    {name = "Leonardo Moraes", email = "leonardo.moraes@geoambiente.com.br"},
+    {name = "Enterprise AI Engineering Team"},
 ]
 
 dependencies = [
@@ -21,6 +21,7 @@ dependencies = [
     "google-auth-httplib2>=0.2.0",
     "pydantic>=2.0.0",
     "python-dotenv>=1.0.0",
+    "pyyaml>=6.0.0",
 ]
 requires-python = ">=3.11,<3.14"
 

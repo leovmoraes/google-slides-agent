@@ -50,7 +50,7 @@ def test_slide_spec_max_cards():
 def test_presentation_spec_full():
     spec = PresentationSpec(
         title="Proposta Comercial de Dados & IA",
-        subtitle="Soluções Corporativas Geoambiente & Google Cloud",
+        subtitle="Soluções Corporativas Estratégicas",
         client="AgroTech Brasil",
         author="Leonardo Moraes",
         welcome_slide=SlideSpec(

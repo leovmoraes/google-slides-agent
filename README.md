@@ -4,6 +4,9 @@ Solução corporativa turnkey baseada em **Workflow Multi-Agente com Google Agen
 
 Projetada para ser implantada em qualquer organização Google Cloud & Google Workspace, automatizando a criação de apresentações corporativas, propostas comerciais e decks executivos no **Google Slides** diretamente a partir do **Gemini Enterprise**.
 
+> [!TIP]
+> **Implantação em Novos Clientes:** Para o guia passo a passo completo de implantação, pré-requisitos técnicos, configuração de APIs e permissões de Workspace, consulte o [**Guia de Implantação e Pré-requisitos (ONBOARDING_GUIDE.md)**](ONBOARDING_GUIDE.md).
+
 ---
 
 ## 🏗️ Arquitetura da Solução
